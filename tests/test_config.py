@@ -52,3 +52,18 @@ def test_chosen_book():
     assert chosen_book(None, new, ["ONLY"]) == "ONLY"
     assert chosen_book(None, new, ["A", "B"]) is None  # ambiguous: you choose
     assert chosen_book(old | {"venue": {"side": "no", "market": "MINE"}}, new, []) is None
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "{not json",
+        '{"name": "X"}',
+        (FIXTURES / "market.json").read_text().replace("CASHx9KJUStyftLFWGvEVf59SGeG9sh5FfcnZMVPCASH", "CASH"),
+    ],
+)
+def test_broken_file_is_one_line(tmp_path, text):
+    path = tmp_path / "market.json"
+    path.write_text(text)
+    with pytest.raises(SystemExit, match="market.json is broken"):
+        load(path)

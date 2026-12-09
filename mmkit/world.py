@@ -73,22 +73,22 @@ def list_markets() -> list[Market]:
 
 def metadata(mints: list[Pubkey]) -> dict[Pubkey, dict]:
     """Token-2022 metadata (symbol, name, uri) per live mint; closed mints are absent."""
+    batches = [mints[i : i + 100] for i in range(0, len(mints), 100)]
+    read = lambda batch: rpc.call("getMultipleAccounts", [[str(m) for m in batch], {"encoding": "jsonParsed"}])["value"]
     out = {}
-    for i in range(0, len(mints), 100):
-        batch = mints[i : i + 100]
-        for mint, acc in zip(
-            batch, rpc.call("getMultipleAccounts", [[str(m) for m in batch], {"encoding": "jsonParsed"}])["value"]
-        ):
-            info = (acc or {}).get("data", {}).get("parsed", {}).get("info", {})
-            md = next((e["state"] for e in info.get("extensions") or [] if e["extension"] == "tokenMetadata"), None)
-            if md:
-                out[mint] = {
-                    "symbol": md["symbol"],
-                    "name": md["name"],
-                    "uri": md["uri"],
-                    "decimals": info["decimals"],
-                    "program": acc["owner"],
-                }
+    with ThreadPoolExecutor(8) as pool:
+        for batch, accs in zip(batches, pool.map(read, batches)):
+            for mint, acc in zip(batch, accs):
+                info = (acc or {}).get("data", {}).get("parsed", {}).get("info", {})
+                md = next((e["state"] for e in info.get("extensions") or [] if e["extension"] == "tokenMetadata"), None)
+                if md:
+                    out[mint] = {
+                        "symbol": md["symbol"],
+                        "name": md["name"],
+                        "uri": md["uri"],
+                        "decimals": info["decimals"],
+                        "program": acc["owner"],
+                    }
     return out
 
 
@@ -99,8 +99,8 @@ def description(uri: str) -> str | None:
         return None
 
 
-def _cache() -> Path:
-    return Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "mm" / "questions.json"
+def _cache(name: str = "questions") -> Path:
+    return Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "mm" / f"{name}.json"
 
 
 def questions(uris: dict[Pubkey, str]) -> dict[Pubkey, str | None]:
@@ -116,6 +116,46 @@ def questions(uris: dict[Pubkey, str]) -> dict[Pubkey, str | None]:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(cache))
     return {m: cache.get(str(m)) for m in uris}
+
+
+def symbols(mints: list[Pubkey]) -> dict[Pubkey, str | None]:
+    """Each mint's ticker, None for a closed mint; cached forever, since neither changes."""
+    path = _cache("symbols")
+    cache = json.loads(path.read_text()) if path.exists() else {}
+    missing = [m for m in mints if str(m) not in cache]
+    if missing:
+        md = metadata(missing)
+        cache |= {str(m): md[m]["symbol"] if m in md else None for m in missing}
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(cache))
+    return {m: cache[str(m)] for m in mints}
+
+
+def find(ticker: str) -> list[tuple[Market, str]]:
+    """Every market whose YES or NO ticker is `ticker` (any case), with the side it names."""
+    ms = list_markets()
+    names = symbols([mint for m in ms for mint in (m.yes_mint, m.no_mint)])
+    sides = lambda m: (("yes", m.yes_mint), ("no", m.no_mint))
+    return [(m, side) for m in ms for side, mint in sides(m) if (names[mint] or "").upper() == ticker.upper()]
+
+
+def resolve(text: str) -> tuple[Pubkey, str | None]:
+    """A World market from its address, or from a YES or NO ticker such as CPI-A45-Y (with that ticker's side)."""
+    try:
+        return Pubkey.from_string(text), None
+    except ValueError:
+        pass
+    found = find(text)
+    if not found:
+        raise SystemExit(f"{text} is neither a market address nor a World ticker — find one with `mm markets --search`")
+    if len(found) > 1:
+        listed = ", ".join(f"{m.address} ({m.status()})" for m, _ in found[:5]) + (", …" if len(found) > 5 else "")
+        raise SystemExit(
+            f"{len(found)} World markets use {text}: {listed} — pass the address; "
+            f"`mm markets --search {text} --windows` lists them"
+        )
+    m, side = found[0]
+    return m.address, side
 
 
 def matches(row: dict, text: str) -> bool:

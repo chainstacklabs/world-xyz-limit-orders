@@ -29,6 +29,15 @@ def decimal(value: str) -> Decimal:
     return d
 
 
+def address(value: str) -> str:
+    """Parser for address options: a bad one is a usage error, not a traceback."""
+    try:
+        Pubkey.from_string(value)
+    except ValueError:
+        raise typer.BadParameter(f"{value!r} is not a Solana address") from None
+    return value
+
+
 Send = Annotated[bool, typer.Option("--send", help="Execute. Without it the transaction is only simulated.")]
 Yes = Annotated[bool, typer.Option("--yes", "-y", help="With --send: send without asking (scripts, agents).")]
 Json = Annotated[bool, typer.Option("--json", help="Machine-readable output.")]

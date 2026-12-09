@@ -1,17 +1,20 @@
 """One World market in detail."""
 
 from decimal import Decimal
+from typing import Annotated
 
 import typer
-from solders.pubkey import Pubkey
 
 from mmkit import books, rpc, world
 from mmkit.common import Json, emit_one
 
 
-def main(address: str, as_json: Json = False) -> None:
+def main(
+    market: Annotated[str, typer.Argument(help="Market address, or a YES or NO ticker")], as_json: Json = False
+) -> None:
     """What a World market asks, when it trades, what it holds and what World's router prices it at."""
-    key = Pubkey.from_string(address)
+    key, _ = world.resolve(market)
+    address = str(key)
     acc = rpc.account(key)
     if acc is None:
         raise SystemExit(f"{address} not found — closed, or not a market address")

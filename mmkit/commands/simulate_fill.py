@@ -6,11 +6,12 @@ import typer
 from solders.pubkey import Pubkey
 
 from mmkit import taker
-from mmkit.common import Amount, Json, Side, emit_one, read_market
+from mmkit.common import Amount, Json, Side, address, emit_one, read_market
 from mmkit.config import load
 
 Taker = Annotated[
-    str | None, typer.Option("--taker", help="Wallet to simulate as the taker; default: a large holder with SOL")
+    str | None,
+    typer.Option("--taker", parser=address, help="Wallet to simulate as the taker; default: a large holder with SOL"),
 ]
 
 

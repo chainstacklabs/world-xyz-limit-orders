@@ -7,7 +7,7 @@ from solders.keypair import Keypair
 from solders.pubkey import Pubkey
 from typer.testing import CliRunner
 
-from mmkit import cli, common, rpc
+from mmkit import cli, common, config, rpc
 from mmkit.venue import manifest
 
 from .conftest import PUBLIC_MARKET
@@ -132,3 +132,56 @@ def test_checks_are_a_library_function(monkeypatch, cfg):
     monkeypatch.setattr(rpc, "account", lambda key: None)
     result = checks.run(cfg)
     assert "issuer program" in result and "world market" in result and not any(result.values())
+
+
+# addresses and tickers on the command line
+
+
+@pytest.mark.parametrize("command", [["market", "CPI-A45-Y"], ["use", "CPI-A45-Y"]])
+def test_unknown_ticker_is_one_line(monkeypatch, command):
+    from mmkit import world
+
+    monkeypatch.setattr(world, "find", lambda ticker: [])
+    monkeypatch.setattr(config, "existing", lambda: None)
+    r = runner.invoke(cli.app, command, env={})
+    assert r.exit_code == 1 and "neither a market address nor a World ticker" in r.output
+    assert not isinstance(r.exception, ValueError)
+
+
+def test_use_takes_the_side_from_a_no_ticker(monkeypatch, world_bytes):
+    from mmkit import world
+    from mmkit.commands import use
+
+    from .conftest import WORLD_MARKET
+
+    saved = {}
+    m = world.parse_market(WORLD_MARKET, world_bytes)
+    monkeypatch.setattr(world, "find", lambda ticker: [(m, "no")])
+    monkeypatch.setattr(rpc, "account", lambda key: rpc.Account(world_bytes, 1, Pubkey.default(), False))
+    monkeypatch.setattr(
+        use.world,
+        "to_config",
+        lambda m, side="yes", quote=None: {
+            "base": {"mint": str(Pubkey.default())},
+            "quote": {"mint": str(Pubkey.default())},
+            "name": "X / CASH",
+            "venue": {"market": None, "side": side},
+        },
+    )
+    monkeypatch.setattr(use.manifest, "find_markets", lambda a, b: [])
+    monkeypatch.setattr(use.config, "save", lambda d: saved.update(d))
+    monkeypatch.setattr(use.config, "existing", lambda: None)
+    r = runner.invoke(cli.app, ["use", "abc-n", "--json"], env={})
+    assert r.exit_code == 0, r.output
+    assert json.loads(r.stdout)["side"] == "no" and saved["venue"]["side"] == "no"
+    r = runner.invoke(cli.app, ["use", "abc-n", "--side", "yes", "--json"], env={})
+    assert json.loads(r.stdout)["side"] == "yes"  # an explicit --side wins
+
+
+@pytest.mark.parametrize(
+    "command",
+    [["simulate-fill", "bid", "1", "--taker", "nope"], ["use", "11111111111111111111111111111112", "--quote", "nope"]],
+)
+def test_bad_address_option_is_a_usage_error(command):
+    r = runner.invoke(cli.app, command, env={})
+    assert r.exit_code == 2 and "not a Solana address" in r.output

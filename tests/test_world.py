@@ -88,3 +88,74 @@ def test_unreachable_router_is_not_called_gated(monkeypatch):
 
     monkeypatch.setattr(world, "get_json", down)
     assert not world.gated()
+
+
+# finding a market by ticker
+
+
+def two_markets(world_bytes, symbols):
+    """Synthetic markets, one per (YES, NO) ticker pair, with fresh addresses and mints."""
+    base = world.parse_market(WORLD_MARKET, world_bytes)
+    ms, md = [], {}
+    for yes, no in symbols:
+        m = world.Market(
+            Pubkey.new_unique(), base.cash_mint, Pubkey.new_unique(), Pubkey.new_unique(), base.vault, None, None
+        )
+        md |= {m.yes_mint: {"symbol": yes}, m.no_mint: {"symbol": no}}
+        ms.append(m)
+    return ms, md
+
+
+def test_resolve_takes_an_address():
+    assert world.resolve(str(WORLD_MARKET)) == (WORLD_MARKET, None)
+
+
+@pytest.mark.parametrize(("ticker", "side"), [("ABC-Y", "yes"), ("abc-n", "no")])
+def test_resolve_takes_a_ticker(monkeypatch, tmp_path, world_bytes, ticker, side):
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
+    ms, md = two_markets(world_bytes, [("ABC-Y", "ABC-N"), ("XYZ-Y", "XYZ-N")])
+    monkeypatch.setattr(world, "list_markets", lambda: ms)
+    monkeypatch.setattr(world, "metadata", lambda mints: {k: v for k, v in md.items() if k in mints})
+    assert world.resolve(ticker) == (ms[0].address, side)
+
+
+def test_resolve_unknown_text(monkeypatch, tmp_path, world_bytes):
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
+    ms, md = two_markets(world_bytes, [("ABC-Y", "ABC-N")])
+    monkeypatch.setattr(world, "list_markets", lambda: ms)
+    monkeypatch.setattr(world, "metadata", lambda mints: md)
+    with pytest.raises(SystemExit, match="neither a market address nor a World ticker"):
+        world.resolve("CPI")
+
+
+def test_resolve_refuses_a_shared_ticker(monkeypatch, tmp_path, world_bytes):
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
+    ms, md = two_markets(world_bytes, [("BTC-UP", "BTC-DN"), ("BTC-UP", "BTC-DN")])
+    monkeypatch.setattr(world, "list_markets", lambda: ms)
+    monkeypatch.setattr(world, "metadata", lambda mints: md)
+    with pytest.raises(SystemExit, match="2 World markets use BTC-UP") as e:
+        world.resolve("BTC-UP")
+    assert all(str(m.address) in str(e.value) for m in ms)
+
+
+def test_symbols_are_fetched_once(monkeypatch, tmp_path):
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
+    live, closed = Pubkey.new_unique(), Pubkey.new_unique()
+    asked = []
+    monkeypatch.setattr(world, "metadata", lambda mints: asked.extend(mints) or {live: {"symbol": "ABC-Y"}})
+    assert world.symbols([live, closed]) == {live: "ABC-Y", closed: None}
+    asked.clear()
+    assert world.symbols([live, closed]) == {live: "ABC-Y", closed: None} and asked == []  # closed mints stay closed
+
+
+def test_metadata_reads_every_batch(monkeypatch):
+    mints = [Pubkey.new_unique() for _ in range(250)]
+
+    def accounts(method, params):
+        info = lambda m: {"extensions": [{"extension": "tokenMetadata", "state": {"symbol": m, "name": m, "uri": ""}}]}
+        parsed = lambda m: {"data": {"parsed": {"info": info(m) | {"decimals": 6}}}, "owner": "x"}
+        return {"value": [parsed(m) for m in params[0]]}
+
+    monkeypatch.setattr(world.rpc, "call", accounts)
+    md = world.metadata(mints)
+    assert len(md) == 250 and all(md[m]["symbol"] == str(m) for m in mints)
