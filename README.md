@@ -128,6 +128,18 @@ before each transaction.
   a Cloudflare Turnstile browser check first. `mm probe` and `mm markets --prices` say so and show
   public-book and Jupiter prices only.
 
+## How World has changed
+
+| When | Change | Effect on `mm` |
+|---|---|---|
+| September 2026 | World's router quotes anyone and routes trades to public Manifest books | `mm probe` shows whether it picks your book |
+| October 2026 | World's router answers only its own web app (Cloudflare Turnstile) | `mm probe` and `mm markets --prices` can't show World's prices |
+| 2026-11-26 | World's program mints YES + NO only for its market makers | `mm split` is gone: buy tokens before you place an ask |
+| December 2026 (first seen) | 38% of markets share one CASH vault through a group | `mm merge` refuses on those markets |
+
+Bids, asks, amends, cancels and exits on Manifest work as before. Details in
+[world-xyz-research](https://github.com/chainstacklabs/world-xyz-research).
+
 ## For agents
 
 If you are an AI agent asked to extend this repo, take the next item from [TODO.md](TODO.md):
