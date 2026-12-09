@@ -83,8 +83,10 @@ or you cancel it, and never fills at a worse price than yours. If your price alr
 other side, such as an ask below the best bid, it fills at once.
 
 `mm use` writes the market to `market.json`: its tokens, World's accounts, and its Manifest book
-if one exists. Switch markets with `mm use <address> --force`; trade NO with `--side no`, or both
-sides at once with one file each (`MARKET_FILE=no.json`).
+if one exists. `mm market` and `mm use` also take a ticker instead of the address, such as
+`CPI-A45-Y`, when only one market uses it; a NO ticker selects the NO side. Switch markets with
+`mm use <address> --force`; trade NO with `--side no`, or both sides at once with one file each
+(`MARKET_FILE=no.json`).
 
 Every write simulates first. Add `--send` to execute: `mm` shows the simulation and asks before
 sending; scripts and agents add `--yes` to skip the prompt.

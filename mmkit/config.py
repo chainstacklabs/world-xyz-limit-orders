@@ -70,7 +70,15 @@ def _token(d: dict) -> Token:
 def load(path: Path = MARKET_FILE) -> Config:
     if not path.exists():
         raise SystemExit(f"{path} not found — run `mm markets`, then `mm use <market>`")
-    d = json.loads(path.read_text())
+    try:
+        return _parse(json.loads(path.read_text()))
+    except (ValueError, KeyError, TypeError) as e:  # bad JSON or base58, a missing field
+        raise SystemExit(
+            f"{path} is broken ({type(e).__name__}: {e}) — rewrite it with `mm use <market> --force`"
+        ) from None
+
+
+def _parse(d: dict) -> Config:
     i = d["issuer"]
     return Config(
         name=d["name"],
