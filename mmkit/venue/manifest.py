@@ -292,13 +292,17 @@ def batch(payer: Pubkey, market: Pubkey, cancels: list[int], places: list[Place]
     return Instruction(PROGRAM, data, _keys((payer, True, True), (market, False, True), (SYSTEM_PROGRAM, False, False)))
 
 
+def shortfall(m: Market, owner: Pubkey, p: Place, freed: int = 0) -> int:
+    """What the seat lacks for this order once `freed` comes back from a cancel: the deposit it needs."""
+    seat = m.seat(owner) or Seat(owner, 0, 0)
+    have = (seat.quote_atoms if p.is_bid else seat.base_atoms) + freed
+    return max(0, (p.quote_atoms() if p.is_bid else p.base_atoms) - have)
+
+
 def place_ixs(m: Market, market: Pubkey, owner: Pubkey, base: Token, quote: Token, p: Place) -> list[Instruction]:
     """Claim a seat if needed, deposit only what the seat lacks, rest the order, keep a spare block."""
-    seat = m.seat(owner)
-    ixs = [] if seat else [claim_seat(owner, market)]
-    have = 0 if seat is None else seat.quote_atoms if p.is_bid else seat.base_atoms
-    need = (p.quote_atoms() if p.is_bid else p.base_atoms) - have
-    if need > 0:
+    ixs = [] if m.seat(owner) else [claim_seat(owner, market)]
+    if need := shortfall(m, owner, p):
         ixs.append(deposit(owner, market, quote if p.is_bid else base, need))
     return [*ixs, batch(owner, market, [], [p]), expand(owner, market)]
 
@@ -327,6 +331,19 @@ def reprice_ixs(
     return [batch(owner, market, cancels, [p]), expand(owner, market)]
 
 
+def amended(
+    m: Market, owner: Pubkey, base: Token, quote: Token, seq: int, size: int | None, price: Decimal | None
+) -> tuple[Order, Place, int]:
+    """One of our orders, its replacement (unset size or price keeps the old one), and the deposit it needs."""
+    old = next((o for o in m.mine(owner, True) + m.mine(owner, False) if o.seq == seq), None)
+    if old is None:
+        raise SystemExit(f"no open order of yours with id {seq} — see `mm orders`")
+    new = order(
+        old.is_bid, old.base_atoms if size is None else size, old.price if price is None else price, base, quote
+    )
+    return old, new, shortfall(m, owner, new, old.locked_quote() if old.is_bid else old.base_atoms)
+
+
 def amend_ixs(
     m: Market,
     market: Pubkey,
@@ -337,18 +354,9 @@ def amend_ixs(
     size: int | None,
     price: Decimal | None,
 ) -> list[Instruction]:
-    """Cancel one of our orders and replace it, in one transaction; unset size or price keeps the old one."""
-    old = next((o for o in m.mine(owner, True) + m.mine(owner, False) if o.seq == seq), None)
-    if old is None:
-        raise SystemExit(f"no open order of yours with id {seq} — see `mm orders`")
-    new = order(
-        old.is_bid, old.base_atoms if size is None else size, old.price if price is None else price, base, quote
-    )
-    seat = m.seat(owner) or Seat(owner, 0, 0)
-    freed = old.locked_quote() if old.is_bid else old.base_atoms
-    have = (seat.quote_atoms if old.is_bid else seat.base_atoms) + freed
-    need = (new.quote_atoms() if new.is_bid else new.base_atoms) - have
-    deposit_ix = [deposit(owner, market, quote if new.is_bid else base, need)] if need > 0 else []
+    """Cancel one of our orders and replace it, in one transaction."""
+    _, new, need = amended(m, owner, base, quote, seq, size, price)
+    deposit_ix = [deposit(owner, market, quote if new.is_bid else base, need)] if need else []
     return [*deposit_ix, batch(owner, market, [seq], [new]), expand(owner, market)]
 
 

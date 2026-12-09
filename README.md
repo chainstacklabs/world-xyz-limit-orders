@@ -38,8 +38,8 @@ World app ──► World's router (DFlow) ──┬──► World's market mak
 Jupiter, other aggregators ────────────────┘
 ```
 
-This repo implements the order-book side on Manifest: find World markets, get YES and NO tokens,
-rest and manage your orders, and check that the routers pick your book (`mm probe`). Other
+This repo implements the order-book side on Manifest: find World markets, rest and manage your
+orders on their YES or NO tokens, and check that the routers pick your book (`mm probe`). Other
 venues are in [TODO.md](TODO.md).
 
 ## What you need
@@ -68,11 +68,15 @@ mm market <address>                         # its question, status and World's p
 mm use <address>                            # select it; every command below works on it
 mm verify                                   # check its addresses on chain
 mm swap sol cash 0.5                        # SOL -> CASH
-mm split 10                                 # 10 CASH -> 10 YES + 10 NO
 mm create                                   # only if `mm use` found no Manifest book
-mm place ask 10 0.15                        # GTC limit order*: sell 10 YES at 0.15 CASH each
+mm place bid 10 0.12                        # GTC limit order*: buy 10 YES at 0.12 CASH each
+mm place ask 10 0.15                        # sell 10 YES at 0.15 CASH each
 mm orders
 ```
+
+A bid needs only CASH. An ask needs the tokens in your wallet: buy them in World's app, or let
+your bid fill. `mm` can't mint them: since 26 November 2026 World's issuer mints YES + NO only for
+its own market makers.
 
 \* A GTC (good-till-cancelled) limit order waits on the book at your price until someone takes it
 or you cancel it, and never fills at a worse price than yours. If your price already beats the
@@ -98,9 +102,10 @@ commands take `--json` for scripts and agents.
 against real market state, and nothing reaches mainnet. Use a throwaway wallet.
 
 ```bash
-mm fork start                                                     # terminal 1, forks from your RPC_URL
-RPC_URL=http://127.0.0.1:8999 mm fork fund --sol 2 --cash 100     # terminal 2
-RPC_URL=http://127.0.0.1:8999 mm place ask 10 0.15 --send --yes
+mm fork start                                   # terminal 1, forks from your RPC_URL
+export RPC_URL=http://127.0.0.1:8999            # terminal 2; a shell variable beats .env
+mm fork fund --sol 2 --cash 100 --tokens 20     # --tokens: 20 YES + 20 NO of the market in market.json
+mm place ask 10 0.15 --send --yes
 ```
 
 surfpool charges more rent than mainnet, so on a fork `mm` tops up accounts copied from mainnet
@@ -108,8 +113,10 @@ before each transaction.
 
 ## Good to know
 
-- **Complete sets.** 1 CASH mints 1 YES + 1 NO, and the pair redeems 1 CASH until the market
-  resolves. YES pays 1 CASH if the event happens, NO if it doesn't.
+- **Complete sets.** 1 YES + 1 NO redeem 1 CASH until the market resolves (`mm merge`). YES pays
+  1 CASH if the event happens, NO if it doesn't. World's issuer also mints the pair from 1 CASH,
+  but since 26 November 2026 only for its market makers. Some markets keep their CASH under a
+  separate World account; there `mm merge` says it can't and stops.
 - **Order types.** `mm` places Manifest limit orders. One whose price crosses the book fills at
   once, and `mm` warns you first. Other types are in [TODO.md](TODO.md).
 - **Rent.** Creating a market locks its rent for good; `mm create` prints how much.

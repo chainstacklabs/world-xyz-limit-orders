@@ -264,11 +264,6 @@ def test_use_keeps_a_created_market(monkeypatch, world_bytes):
 # display
 
 
-def test_split_validates_before_printing():
-    r = runner.invoke(cli.app, ["split", "1.0000001"], env={"MARKET_FILE": str(FIXTURES / "market.json")})
-    assert r.exit_code != 0 and "->" not in r.output and "not a valid" in r.output
-
-
 def test_fill_times_say_utc(monkeypatch, cfg):
     from mmkit.commands import fills
 
@@ -291,6 +286,7 @@ def test_place_warns_when_it_crosses(monkeypatch, cfg, tmp_path):
     monkeypatch.setattr(place, "load", lambda: replace(cfg, market=MARKET))
     monkeypatch.setattr(place, "read_market", lambda c: m)
     monkeypatch.setattr(place, "simulate_or_send", lambda *a, **k: None)
+    monkeypatch.setattr(rpc, "token_balance", lambda k: 10**9)
     r = runner.invoke(cli.app, ["place", "bid", "1", "0.45"], env={"WALLET_KEY": str(key)})
     assert "warning: 0.45 crosses the book (best ask 0.4)" in r.output
     r = runner.invoke(cli.app, ["place", "bid", "1", "0.35"], env={"WALLET_KEY": str(key)})
@@ -318,3 +314,72 @@ def test_web_non_json_error_still_exits(monkeypatch):
     monkeypatch.setattr(web.urllib.request, "urlopen", urlopen)
     with pytest.raises(SystemExit, match="HTTP 502"):
         web.get_json("https://x/quote")
+
+
+# bad input and empty wallets: a clear line, never a traceback
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["place", "bid", "abc", "0.1"],
+        ["place", "ask", "1", "x"],
+        ["place", "bid", "1", "inf"],
+        ["place", "bid", "nan", "0.1"],
+        ["amend", "1", "--price", "0,5"],
+        ["probe", "--size", "ten"],
+        ["fork", "fund", "--sol", "lots"],
+    ],
+)
+def test_a_bad_number_is_a_usage_error(args):
+    r = runner.invoke(cli.app, args, env={})
+    assert r.exit_code == 2 and "is not a number" in r.output
+
+
+def wallet_setup(monkeypatch, cfg, tmp_path, held):
+    from mmkit.commands import amend, place
+
+    key = tmp_path / "k.json"
+    me = Keypair()
+    key.write_text(json.dumps(list(bytes(me))))
+    m = manifest.Market(
+        cfg.base.mint, cfg.quote.mint, 6, 6, 736, True, [order(4, True, 1_000_000, "0.30", me.pubkey())], [], []
+    )
+    sent = []
+    for mod in (place, amend):
+        monkeypatch.setattr(mod, "load", lambda: replace(cfg, market=MARKET))
+        monkeypatch.setattr(mod, "read_market", lambda c: m)
+        monkeypatch.setattr(mod, "simulate_or_send", lambda *a, **k: sent.append(a))
+    monkeypatch.setattr(rpc, "token_balance", lambda k: held)
+    return {"WALLET_KEY": str(key)}, sent
+
+
+def test_place_refuses_what_the_wallet_cannot_deposit(monkeypatch, cfg, tmp_path):
+    env, sent = wallet_setup(monkeypatch, cfg, tmp_path, held=400_000)
+    r = runner.invoke(cli.app, ["place", "ask", "1", "0.5"], env=env)
+    assert r.exit_code == 1 and not sent
+    assert f"needs 1 {cfg.base.symbol} in the wallet; it holds 0.4" in r.output
+    assert runner.invoke(cli.app, ["place", "ask", "0.4", "0.5"], env=env).exit_code == 0 and sent
+
+
+def test_amend_refuses_what_the_wallet_cannot_deposit(monkeypatch, cfg, tmp_path):
+    env, sent = wallet_setup(monkeypatch, cfg, tmp_path, held=0)
+    r = runner.invoke(cli.app, ["amend", "4", "--size", "2"], env=env)  # 0.30 freed, 0.60 needed
+    assert r.exit_code == 1 and not sent and f"needs 0.3 {cfg.quote.symbol}" in r.output
+    assert runner.invoke(cli.app, ["amend", "4", "--price", "0.2"], env=env).exit_code == 0 and sent
+
+
+def test_merge_refuses_a_vault_the_market_does_not_hold(monkeypatch, cfg, tmp_path):
+    from mmkit.commands import merge
+
+    other = Pubkey.new_unique()
+    vault = rpc.Account(bytes(cfg.collateral.mint) + bytes(other) + bytes(107), 1, spl.TOKEN_2022_PROGRAM, False)
+    sent = []
+    monkeypatch.setattr(merge, "load", lambda: cfg)
+    monkeypatch.setattr(merge, "simulate_or_send", lambda *a, **k: sent.append(a))
+    monkeypatch.setattr(rpc, "token_balance", lambda k: 5_000_000)
+    monkeypatch.setattr(rpc, "account", lambda k: vault)
+    key = tmp_path / "k.json"
+    key.write_text(json.dumps(list(bytes(Keypair()))))
+    r = runner.invoke(cli.app, ["merge", "1"], env={"WALLET_KEY": str(key)})
+    assert r.exit_code == 1 and not sent and "can't merge" in r.output

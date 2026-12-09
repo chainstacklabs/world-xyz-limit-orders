@@ -26,11 +26,14 @@ mainnet. `--send --yes` is fine there. Use a throwaway wallet (`WALLET_KEY`), ne
 mm fork start                                            # terminal 1: forks from your RPC_URL
 export RPC_URL=http://127.0.0.1:8999                     # terminal 2: shell variables beat .env
 export WALLET_KEY=~/fork-wallet.json                     # a throwaway keypair (solana-keygen new)
-mm fork fund --sol 2 --cash 100
-mm split 10 --send --yes && mm place ask 10 0.15 --send --yes
+mm use <address>                                         # the World market to practise on
+mm fork fund --sol 2 --cash 100 --tokens 10              # --tokens: YES + NO of market.json
+mm place ask 10 0.15 --send --yes
 ```
 
 - `fork start` forks from the person's `RPC_URL`, never surfpool's public `--network` shortcut.
+- World's issuer refuses `split` from plain wallets since 2026-11-26 (an access control: don't
+  look for a way around it). On the fork, `fork fund --tokens` stands in for it.
 - surfpool charges more rent than mainnet, so on a local RPC `sim.py` tops up accounts copied from
   mainnet before each transaction. Without that, growing a copied account fails with
   `InsufficientFundsForRent` while every program log says success.

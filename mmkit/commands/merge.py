@@ -12,6 +12,11 @@ from mmkit.spl import ata
 def main(amount: str = typer.Argument(help='Sets to redeem, or "max"'), send: Send = False, yes: Yes = False) -> None:
     """Give back equal base and counterpart, get quote tokens. Needs both sides."""
     cfg, me = load(), wallet()
+    vault = rpc.account(cfg.issuer.collateral_vault)
+    if vault is None:
+        raise SystemExit("the market's CASH vault is gone — the market is closed")
+    if not issuer.market_holds_vault(cfg, vault.data):
+        raise SystemExit("this market keeps its CASH under a separate World account; mm can't merge on it")
     base_held, counterpart_held = (rpc.token_balance(ata(me.pubkey(), t)) for t in (cfg.base, cfg.counterpart))
     held = min(base_held, counterpart_held)
     atoms = held if amount == "max" else cfg.collateral.atoms(amount)

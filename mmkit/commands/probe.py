@@ -6,11 +6,11 @@ from typing import Annotated
 import typer
 
 from mmkit import routes
-from mmkit.common import Json, emit
+from mmkit.common import Json, decimal, emit
 from mmkit.config import load
 
 HELP = "CASH to buy with and tokens to sell. A router sends the whole trade to one venue, so use a size your book can fill."
-Size = Annotated[Decimal, typer.Option(parser=Decimal, help=HELP)]
+Size = Annotated[Decimal, typer.Option(parser=decimal, help=HELP)]
 
 
 def main(size: Size = Decimal(1), as_json: Json = False) -> None:

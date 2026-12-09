@@ -9,7 +9,8 @@ from mmkit.config import load
 from mmkit.venue import manifest
 
 from .conftest import FIXTURES, MARKET, OWNER, WORLD_MARKET
-from .test_issuer import BASE_ACCOUNT, SPLIT_DATA, SPLIT_KEYS, SPLIT_OWNER
+from .test_issuer import BASE_ACCOUNT, ROSTER
+from .test_issuer import OWNER as MERGE_OWNER
 
 USDC = Pubkey.from_string("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v")
 
@@ -51,20 +52,16 @@ def test_collateral_separate_from_quote(tmp_path, cfg):
     assert (c.quote.symbol, c.collateral.symbol) == ("USDC", "CASH")
 
 
-# issuer: the same split from either side
+# issuer: the same merge from either side
 
 
-def test_split_is_identical_from_the_no_side(cfg, tmp_path):
+def test_merge_is_identical_from_the_no_side(cfg, tmp_path):
     for c in (cfg, no_side(tmp_path)):
-        ix = issuer.split(c, SPLIT_OWNER, 12_771_627)
-        keys = [str(a.pubkey) for a in ix.accounts]
-        assert bytes(ix.data).hex() == SPLIT_DATA
-        assert (
-            keys[:BASE_ACCOUNT] + keys[BASE_ACCOUNT + 1 :] == SPLIT_KEYS[:BASE_ACCOUNT] + SPLIT_KEYS[BASE_ACCOUNT + 1 :]
-        )
+        keys = [str(a.pubkey) for a in issuer.merge(c, MERGE_OWNER, 12_771_627).accounts]
+        assert keys[:BASE_ACCOUNT] + keys[BASE_ACCOUNT + 1 :] == ROSTER[:BASE_ACCOUNT] + ROSTER[BASE_ACCOUNT + 1 :]
 
 
-def test_split_uses_collateral_not_the_book_quote(cfg, tmp_path):
+def test_merge_uses_collateral_not_the_book_quote(cfg, tmp_path):
     d = json.loads((FIXTURES / "market.json").read_text())
     d["collateral"] = d["quote"]
     d["quote"] = {
@@ -75,7 +72,7 @@ def test_split_uses_collateral_not_the_book_quote(cfg, tmp_path):
     }
     path = tmp_path / "m.json"
     path.write_text(json.dumps(d))
-    keys = [str(a.pubkey) for a in issuer.split(load(path), SPLIT_OWNER, 1).accounts]
+    keys = [str(a.pubkey) for a in issuer.merge(load(path), MERGE_OWNER, 1).accounts]
     assert keys[2] == str(world.CASH) and str(USDC) not in keys
 
 
