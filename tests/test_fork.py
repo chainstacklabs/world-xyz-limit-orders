@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 import pytest
 from solders.hash import Hash
 from solders.instruction import AccountMeta, Instruction
@@ -104,3 +106,26 @@ def test_sends_top_up_only_on_a_local_rpc(monkeypatch, url, topped):
         [Instruction(Pubkey.new_unique(), b"", [AccountMeta(kp.pubkey(), True, True)])], kp, send=False
     )
     assert bool(seen) is topped
+
+
+def test_set_outcomes_gives_yes_and_no(monkeypatch, cfg):
+    calls = []
+    monkeypatch.setattr(rpc, "call", lambda m, p: calls.append((m, p)))
+    owner = Pubkey.new_unique()
+    assert fork.set_outcomes(owner, cfg, Decimal(20)) == ["20 BTC-UP", "20 BTC-DN"]
+    assert calls == [
+        ("surfnet_setTokenAccount", [str(owner), str(t.mint), {"amount": 20_000_000}, str(t.program)])
+        for t in (cfg.yes, cfg.no)
+    ]
+
+
+def test_fund_tokens_uses_the_configured_market(monkeypatch, tmp_path, cfg):
+    key = tmp_path / "k.json"
+    key.write_text(str(list(bytes(Keypair()))))
+    calls = []
+    monkeypatch.setattr(rpc, "call", lambda m, p: calls.append(p[1]))
+    monkeypatch.setattr(fork_cmd, "load", lambda: cfg)
+    env = {"RPC_URL": fork.FORK_URL, "WALLET_KEY": str(key)}
+    r = CliRunner().invoke(cli.app, ["fork", "fund", "--tokens", "20"], env=env)
+    assert r.exit_code == 0, r.output
+    assert calls == [str(cfg.yes.mint), str(cfg.no.mint)] and "20 BTC-UP, 20 BTC-DN" in r.output

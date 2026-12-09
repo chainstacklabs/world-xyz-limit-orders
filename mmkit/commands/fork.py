@@ -8,11 +8,12 @@ from typing import Annotated
 import typer
 
 from mmkit import fork
-from mmkit.config import rpc_url, wallet
+from mmkit.common import decimal
+from mmkit.config import load, rpc_url, wallet
 from mmkit.guards import fork_only, is_local
 
 app = typer.Typer(no_args_is_help=True, help=__doc__)
-Amount = Annotated[Decimal | None, typer.Option(parser=Decimal)]
+Amount = Annotated[Decimal | None, typer.Option(parser=decimal)]
 
 
 @app.command()
@@ -31,14 +32,17 @@ def start() -> None:
 
 
 @app.command()
-def fund(sol: Amount = None, cash: Amount = None) -> None:
-    """Set the wallet's SOL and CASH on the fork, e.g. `mm fork fund --sol 2 --cash 100`."""
+def fund(sol: Amount = None, cash: Amount = None, tokens: Amount = None) -> None:
+    """Set the wallet's SOL, CASH, and YES + NO of market.json on the fork, e.g. `mm fork fund --sol 2 --tokens 20`."""
     fork_only(rpc_url())
-    if sol is None and cash is None:
-        raise SystemExit("give --sol, --cash or both")
+    if sol is None and cash is None and tokens is None:
+        raise SystemExit("give --sol, --cash, --tokens, or several of them")
     me = wallet().pubkey()
     fork.fund(me, None if sol is None else int(sol * 10**9), None if cash is None else int(cash * 10**6))
-    print(f"{me} on the fork: " + ", ".join(f"{v} {k}" for k, v in (("SOL", sol), ("CASH", cash)) if v is not None))
+    got = [f"{v} {k}" for k, v in (("SOL", sol), ("CASH", cash)) if v is not None]
+    if tokens is not None:
+        got += fork.set_outcomes(me, load(), tokens)
+    print(f"{me} on the fork: " + ", ".join(got))
 
 
 if __name__ == "__main__":

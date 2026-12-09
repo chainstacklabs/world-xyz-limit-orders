@@ -3,23 +3,37 @@
 import json
 import re
 from datetime import UTC, datetime, timedelta
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from enum import Enum
 from typing import Annotated
 
 import typer
 from rich.console import Console
 from rich.table import Table
+from solders.pubkey import Pubkey
 
 from mmkit import rpc
-from mmkit.config import Config, require_market
+from mmkit.config import Config, Token, require_market
+from mmkit.spl import ata
 from mmkit.venue import manifest
+
+
+def decimal(value: str) -> Decimal:
+    """Parser for number options and arguments: a bad value is a usage error, not a traceback."""
+    try:
+        d = Decimal(value)
+    except InvalidOperation:
+        d = None
+    if d is None or not d.is_finite():
+        raise typer.BadParameter(f"{value!r} is not a number")
+    return d
+
 
 Send = Annotated[bool, typer.Option("--send", help="Execute. Without it the transaction is only simulated.")]
 Yes = Annotated[bool, typer.Option("--yes", "-y", help="With --send: send without asking (scripts, agents).")]
 Json = Annotated[bool, typer.Option("--json", help="Machine-readable output.")]
-Amount = Annotated[Decimal, typer.Argument(parser=Decimal, help="Token amount, e.g. 10 or 2.5")]
-Price = Annotated[Decimal, typer.Argument(parser=Decimal, help="Quote tokens per base token, e.g. 0.05")]
+Amount = Annotated[Decimal, typer.Argument(parser=decimal, help="Token amount, e.g. 10 or 2.5")]
+Price = Annotated[Decimal, typer.Argument(parser=decimal, help="Quote tokens per base token, e.g. 0.05")]
 
 
 class Side(str, Enum):
@@ -36,6 +50,12 @@ def read_market(cfg: Config) -> manifest.Market:
     if (m.base_mint, m.quote_mint) != (cfg.base.mint, cfg.quote.mint):
         raise SystemExit(f"{key} is a Manifest market for another pair — check venue.market in market.json")
     return m
+
+
+def require_in_wallet(owner: Pubkey, token: Token, atoms: int) -> None:
+    """Refuse a deposit the wallet can't cover; Manifest would only panic in the simulation."""
+    if atoms and (held := rpc.token_balance(ata(owner, token))) < atoms:
+        raise SystemExit(f"needs {text(token.ui(atoms))} {token.symbol} in the wallet; it holds {text(token.ui(held))}")
 
 
 def warn_if_crossing(m: manifest.Market, is_bid: bool, price: Decimal) -> None:

@@ -1,5 +1,7 @@
 """Is every address in market.json what it claims to be, on chain?"""
 
+from solders.pubkey import Pubkey
+
 from mmkit import rpc, world
 from mmkit.config import Config, Token
 from mmkit.venue import manifest
@@ -15,8 +17,12 @@ def _mint(t: Token) -> bool:
 
 
 def _vault(cfg: Config) -> bool:
+    """CASH vault owned by the market, or by a separate issuer account (newer markets; merge can't use those)."""
     a = rpc.account(cfg.issuer.collateral_vault)
-    return bool(a and a.data[:32] == bytes(cfg.collateral.mint) and a.data[32:64] == bytes(cfg.issuer.ledger))
+    if not (a and a.data[:32] == bytes(cfg.collateral.mint)):
+        return False
+    holder = Pubkey.from_bytes(a.data[32:64])
+    return holder == cfg.issuer.ledger or bool((h := rpc.account(holder)) and h.owner == cfg.issuer.program)
 
 
 def _world_market(cfg: Config) -> bool:

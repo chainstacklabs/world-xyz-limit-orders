@@ -19,7 +19,6 @@ from mmkit.commands import (
     probe,
     reprice,
     simulate_fill,
-    split,
     stats,
     swap,
     use,
@@ -29,7 +28,7 @@ from mmkit.commands import (
 )
 
 READ = (markets, market, use, verify, wallet, book, orders, fills, stats, probe, simulate_fill)
-WRITE = (swap, split, merge, close, create, place, amend, cancel, reprice, withdraw, exit)
+WRITE = (swap, merge, close, create, place, amend, cancel, reprice, withdraw, exit)
 
 app = typer.Typer(no_args_is_help=True, add_completion=False, pretty_exceptions_enable=False, help=__doc__)
 for command in READ + WRITE:

@@ -1,4 +1,7 @@
-"""World's issuer: mint and redeem complete sets, 1 CASH <-> 1 YES + 1 NO, whichever side is traded."""
+"""World's issuer: redeem complete sets, 1 YES + 1 NO -> 1 CASH, whichever side is traded.
+
+Since prediCt's 2026-11-26 upgrade, `split` (1 CASH -> 1 YES + 1 NO) refuses plain wallets with
+Unauthorized (fork, 2026-12-09), so mm no longer mints sets."""
 
 import hashlib
 import struct
@@ -30,12 +33,14 @@ def _ix(name: str, cfg: Config, owner: Pubkey, atoms: int) -> Instruction:
     return Instruction(cfg.issuer.program, disc + struct.pack("<Q", atoms), keys)
 
 
-def split(cfg: Config, owner: Pubkey, atoms: int) -> Instruction:
-    return _ix("split", cfg, owner, atoms)
-
-
 def merge(cfg: Config, owner: Pubkey, atoms: int) -> Instruction:
     return _ix("merge", cfg, owner, atoms)
+
+
+def market_holds_vault(cfg: Config, vault: bytes) -> bool:
+    """merge pays CASH out of the vault on the market's authority. Some markets keep the vault under a
+    separate prediCt account instead (37 of 100 sampled, 2026-12-09); there merge fails."""
+    return vault[32:64] == bytes(cfg.issuer.ledger)  # token account: mint(32), then owner(32)
 
 
 def merge_ixs(cfg: Config, owner: Pubkey, atoms: int, base_balance: int, counterpart_balance: int) -> list[Instruction]:

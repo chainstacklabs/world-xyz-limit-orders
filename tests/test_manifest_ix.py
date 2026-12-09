@@ -133,3 +133,16 @@ def test_exit(cfg):
     wd = manifest.withdraw_all_ixs(m, MARKET, OWNER, cfg.base, cfg.quote)
     assert [bytes(i.data)[0] for i in wd] == [1, 3, 1, 3]  # create ATA, withdraw — per token
     assert manifest.cancel_all_ixs(m, MARKET, MARKET) == []
+
+
+def test_shortfall_is_what_place_deposits(cfg):
+    ask = manifest.order(False, 2_000_000, Decimal("0.45"), cfg.base, cfg.quote)
+    assert manifest.shortfall(book(cfg), OWNER, ask) == 1_500_000  # 0.5 free in the seat
+    assert manifest.shortfall(book(cfg, seat=None), OWNER, ask) == 2_000_000
+    small = manifest.order(False, 100_000, Decimal("0.45"), cfg.base, cfg.quote)
+    assert manifest.shortfall(book(cfg), OWNER, small) == 0
+
+
+def test_amended_counts_what_the_cancel_frees(cfg):
+    old, new, need = manifest.amended(book(cfg), OWNER, cfg.base, cfg.quote, 3, None, Decimal("0.35"))
+    assert (old.seq, new.is_bid, need) == (3, True, 60_000)  # 2 @ 0.35 = 0.70; 0.60 freed + 0.04 free

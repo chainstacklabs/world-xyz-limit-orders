@@ -1,8 +1,11 @@
 """Practice on a local surfpool fork of mainnet."""
 
+from decimal import Decimal
+
 from solders.pubkey import Pubkey
 
 from mmkit import rpc, world
+from mmkit.config import Config
 from mmkit.spl import TOKEN_2022_PROGRAM
 
 FORK_URL = "http://127.0.0.1:8999"
@@ -34,6 +37,14 @@ def fund(owner: Pubkey, lamports: int | None, cash_atoms: int | None) -> None:
         rpc.call(
             "surfnet_setTokenAccount", [str(owner), str(world.CASH), {"amount": cash_atoms}, str(TOKEN_2022_PROGRAM)]
         )
+
+
+def set_outcomes(owner: Pubkey, cfg: Config, amount: Decimal) -> list[str]:
+    """Give the wallet `amount` YES and `amount` NO of the configured market on the fork: what World's
+    split made before it stopped serving plain wallets (2026-11-26). Returns what it set, for display."""
+    for t in (cfg.yes, cfg.no):
+        rpc.call("surfnet_setTokenAccount", [str(owner), str(t.mint), {"amount": t.atoms(amount)}, str(t.program)])
+    return [f"{amount} {t.symbol}" for t in (cfg.yes, cfg.no)]
 
 
 def top_up(keys: list[Pubkey]) -> int:

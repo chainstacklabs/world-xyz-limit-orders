@@ -119,3 +119,31 @@ def test_send_without_confirmation_never_sends(fake_rpc, monkeypatch):
     with pytest.raises(SystemExit, match="add --yes"):
         sim.simulate_or_send(ixs, kp, send=True)
     assert calls == ["simulateTransaction"]
+
+
+@pytest.mark.parametrize(("url", "fresh"), [("http://127.0.0.1:8999", True), ("https://rpc.example.com", False)])
+def test_an_outside_transaction_gets_the_forks_blockhash(fake_rpc, monkeypatch, url, fresh):
+    # Jupiter builds with a mainnet blockhash, which a fork has never seen: BlockhashNotFound (2026-12-09)
+    from solders.message import MessageV0
+
+    sent = []
+    monkeypatch.setenv("RPC_URL", url)
+    monkeypatch.setattr(sim.fork, "top_up", lambda keys: 0)
+    monkeypatch.setattr(sim, "_run", lambda tx, send, rent_of=(), yes=False: sent.append(tx))
+    fork_hash, mainnet_hash = Hash.new_unique(), Hash.new_unique()
+    monkeypatch.setattr(rpc, "blockhash", lambda: fork_hash)
+    kp, ixs = _ix()
+    tx = VersionedTransaction.populate(MessageV0.try_compile(kp.pubkey(), ixs, [], mainnet_hash), [])
+    sim.sign_and_run(tx, kp, send=False)
+    signed = VersionedTransaction.from_bytes(sent[0])
+    assert signed.message.recent_blockhash == (fork_hash if fresh else mainnet_hash)
+    assert signed.verify_with_results() == [True]
+
+
+def test_a_wallet_without_sol_is_named(fake_rpc, capsys):
+    # simulateTransaction answers a bare AccountNotFound when the fee payer holds no SOL (mainnet, 2026-12-09)
+    _, result = fake_rpc
+    result["err"] = "AccountNotFound"
+    kp, ixs = _ix()
+    with pytest.raises(SystemExit, match="no SOL to pay fees"):
+        sim.simulate_or_send(ixs, kp, send=False)

@@ -1,7 +1,7 @@
 from mmkit import cli
 
 READ = ["markets", "market", "use", "verify", "wallet", "book", "orders", "fills", "stats", "probe", "simulate-fill"]
-WRITE = ["swap", "split", "merge", "close", "create", "place", "amend", "cancel", "reprice", "withdraw", "exit"]
+WRITE = ["swap", "merge", "close", "create", "place", "amend", "cancel", "reprice", "withdraw", "exit"]
 
 
 def test_all_commands_registered():
@@ -22,6 +22,7 @@ def test_yes_reaches_the_send(monkeypatch, tmp_path):
     from decimal import Decimal
 
     from solders.keypair import Keypair
+    from solders.pubkey import Pubkey
     from typer.testing import CliRunner
 
     from mmkit.commands import merge, place, reprice
@@ -52,6 +53,8 @@ def test_yes_reaches_the_send(monkeypatch, tmp_path):
         if hasattr(mod, "read_market"):
             monkeypatch.setattr(mod, "read_market", lambda c: m)
     monkeypatch.setattr(merge.rpc, "token_balance", lambda k: 5_000_000)
+    vault = bytes(cfg.collateral.mint) + bytes(cfg.issuer.ledger) + bytes(107)  # held by the market
+    monkeypatch.setattr(merge.rpc, "account", lambda k: merge.rpc.Account(vault, 1, Pubkey.default(), False))
     for args in (["place", "ask", "1", "0.5"], ["reprice", "ask", "0.5"], ["merge", "1"]):
         r = CliRunner().invoke(cli.app, [*args, "--send", "--yes"], env={"WALLET_KEY": str(key)})
         assert r.exit_code == 0, (args, r.output)
