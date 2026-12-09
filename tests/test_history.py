@@ -40,3 +40,10 @@ def test_fills_stops_at_since(monkeypatch, fill_tx):
     fs = history.fills(SOL_USDC, datetime(2026, 1, 1, tzinfo=UTC), 9, 6)
     assert [f.signature for f in fs] == ["new"]
     assert calls == ["getSignaturesForAddress", "getTransaction"]
+
+
+def test_average_prices_are_readable():
+    # a 23-fill book (2026-09) printed avg_buy 0.03199999522934271979362282497: atoms don't divide evenly
+    fs = [fill(MAKER, False, 3_000_000, 100_000), fill(MAKER, True, 3_000_000, 200_000)]
+    s = history.stats(fs, 6, 6)
+    assert (s.avg_buy, s.avg_sell) == (Decimal("0.03333333333"), Decimal("0.06666666667"))

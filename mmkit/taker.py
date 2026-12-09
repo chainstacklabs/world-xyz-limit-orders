@@ -3,7 +3,7 @@
 import base64
 import math
 from dataclasses import dataclass, field
-from decimal import Context, Decimal
+from decimal import Decimal
 
 from solders.hash import Hash
 from solders.message import Message
@@ -12,11 +12,11 @@ from solders.transaction import Transaction
 
 from mmkit import rpc
 from mmkit.config import Token
+from mmkit.history import PRICE
 from mmkit.spl import SYSTEM_PROGRAM, ata, create_ata
 from mmkit.venue import manifest
 
 FEE_RESERVE = 10_000_000  # lamports a borrowed taker needs for fees and new token accounts
-PRICE = Context(prec=10)  # significant digits in a reported average price
 
 
 def find_taker(mint: Pubkey, min_atoms: int) -> Pubkey:

@@ -2,12 +2,14 @@
 
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from decimal import Decimal
+from decimal import Context, Decimal
 
 from solders.pubkey import Pubkey
 
 from mmkit import rpc
 from mmkit.venue import manifest
+
+PRICE = Context(prec=10)  # significant digits in a reported average price
 
 
 def fills(market: Pubkey, since: datetime, base_decimals: int, quote_decimals: int) -> list[manifest.Fill]:
@@ -59,7 +61,7 @@ def stats(fs: list[manifest.Fill], base_decimals: int, quote_decimals: int, make
 
     def avg(side: list[manifest.Fill]) -> Decimal | None:
         base = sum(f.base_atoms for f in side)
-        return Decimal(sum(f.quote_atoms for f in side)) / base * scale if base else None
+        return PRICE.create_decimal(Decimal(sum(f.quote_atoms for f in side)) / base * scale) if base else None
 
     return Stats(
         fills=len(fs),
