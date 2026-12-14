@@ -14,6 +14,15 @@
 
 # Limit orders on World prediction markets
 
+> [!IMPORTANT]
+> **World has changed how its trades are filled (checked 2026-12-14).** World's router answers
+> only World's own web app (since October 2026), and only World's market makers can mint YES + NO
+> (since 2026-11-26). In 1,500 World trades checked from 13–14 December 2026, every outcome-token
+> fill came from World's market makers; Manifest appeared only in the USDC → CASH leg, never as
+> the book that filled an outcome token. Your orders still rest on a public Manifest book that
+> anyone can take, but don't expect World's router to fill them. Details:
+> [How World has changed](#how-world-has-changed).
+
 > [!NOTE]
 > Experimental. A reference implementation, not for production use. It places real orders with
 > real money; every command that sends only simulates until you pass `--send`.
