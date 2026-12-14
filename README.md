@@ -39,8 +39,9 @@ Jupiter, other aggregators ────────────────┘
 ```
 
 This repo implements the order-book side on Manifest: find World markets, rest and manage your
-orders on their YES or NO tokens, and check that the routers pick your book (`mm probe`). Other
-venues are in [TODO.md](TODO.md).
+orders on their YES or NO tokens, and check which routers pick your book (`mm probe`; World's own
+router can't be checked from a script since October 2026, see [Good to know](#good-to-know)).
+Other venues are in [TODO.md](TODO.md).
 
 ## What you need
 

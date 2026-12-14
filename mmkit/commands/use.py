@@ -29,11 +29,9 @@ def main(market: Market, side: Side = None, quote: Quote = None, force: Force = 
     """Write market.json for a World market and one of its outcome tokens; picks its Manifest book when there is exactly one."""
     key, ticker_side = world.resolve(market)
     side = side or Outcome(ticker_side or "yes")
-    old = config.existing()
-    if old and old["issuer"]["ledger"] != str(key) and not force:
+    if (old := config.existing()) and old["issuer"]["ledger"] != str(key) and not force:
         raise SystemExit(f"market.json points at {old['name']} — pass --force to replace it")
-    acc = rpc.account(key)
-    if acc is None:
+    if (acc := rpc.account(key)) is None:
         raise SystemExit(f"{key} not found — closed, or not a market address")
     m = world.parse_market(key, acc.data)
     d = world.to_config(m, side.value, books.token(quote) if quote else None)
