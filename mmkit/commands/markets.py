@@ -29,6 +29,8 @@ def main(
     if not as_json:
         shown = [discovery.table_row(r, prices) for r in shown]
     more = f" — showing {len(shown)}; narrow with --search or raise --limit" if len(rs) > len(shown) else ""
+    if more and as_json:
+        typer.echo(f"{len(rs)} markets{more}", err=True)
     emit([discovery.public(r) for r in shown], as_json, f"World markets ({len(rs)}){more}")
 
 

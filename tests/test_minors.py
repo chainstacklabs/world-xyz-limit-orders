@@ -57,6 +57,71 @@ def test_rpc_non_json_body_is_one_line(monkeypatch):
         rpc.call("getSlot", [])
 
 
+class Reply:
+    def __init__(self, **body):
+        self.body = json.dumps(body).encode()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def read(self):
+        return self.body
+
+
+def replies(monkeypatch, *answers):
+    """Feed rpc.call these answers in order; returns the timeout each request was given."""
+    monkeypatch.setenv("RPC_URL", "http://127.0.0.1:1")
+    monkeypatch.setattr(rpc.time, "sleep", lambda s: None)
+    left, timeouts = list(answers), []
+
+    def urlopen(req, timeout):
+        timeouts.append(timeout)
+        answer = left.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    monkeypatch.setattr(rpc.urllib.request, "urlopen", urlopen)
+    return timeouts
+
+
+# a real refusal from an RPC node whose scan queue was full, 2026-12-30
+BUSY = {"code": -32000, "message": "scan aborted: scan abandoned after waiting 15618ms for a scan slot"}
+
+
+@pytest.mark.parametrize("slow", [TimeoutError("timed out"), urllib.error.URLError(TimeoutError("timed out"))])
+def test_a_read_that_times_out_is_tried_once_more(monkeypatch, slow):
+    assert len(replies(monkeypatch, slow, Reply(result=7))) == 0
+    assert rpc.call("getSlot", []) == 7
+    timeouts = replies(monkeypatch, slow, slow, Reply(result=7))
+    with pytest.raises(SystemExit, match="RPC error — cannot reach RPC_URL: timed out"):
+        rpc.call("getSlot", [])
+    assert len(timeouts) == 2
+
+
+def test_a_scan_gets_longer_and_a_second_try_when_the_node_is_busy(monkeypatch):
+    timeouts = replies(monkeypatch, Reply(error=BUSY), Reply(result=[]))
+    assert rpc.call("getProgramAccounts", ["x", {}]) == []
+    assert timeouts == [rpc.SCAN_TIMEOUT] * 2 and rpc.SCAN_TIMEOUT > rpc.TIMEOUT
+
+
+def test_a_send_is_never_repeated(monkeypatch):
+    timeouts = replies(monkeypatch, TimeoutError("timed out"), Reply(result="sig"))
+    with pytest.raises(SystemExit, match="timed out"):
+        rpc.call("sendTransaction", ["tx"])
+    assert len(timeouts) == 1
+
+
+def test_other_rpc_errors_are_not_retried(monkeypatch):
+    timeouts = replies(monkeypatch, Reply(error={"message": "Invalid param"}), Reply(result=1))
+    with pytest.raises(SystemExit, match="getSlot: Invalid param"):
+        rpc.call("getSlot", [])
+    assert len(timeouts) == 1
+
+
 def test_standalone_module_prints_one_line(tmp_path):
     key = tmp_path / "k.json"
     key.write_text(json.dumps(list(bytes(Keypair()))))

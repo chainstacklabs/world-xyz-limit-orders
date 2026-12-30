@@ -8,7 +8,7 @@ from solders.transaction import VersionedTransaction
 
 from mmkit.web import get_json, post_json
 
-API = "https://lite-api.jup.ag/swap/v1"
+API = "https://api.jup.ag/swap/v1"  # keyless, 30 requests a minute (Jupiter docs, 2026-12-30)
 SOL = Pubkey.from_string("So11111111111111111111111111111111111111112")
 
 

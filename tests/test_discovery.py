@@ -165,6 +165,14 @@ def test_markets_prices_are_capped(monkeypatch, world_bytes):
     assert rows[0]["book_bid"] == "0.2" and rows[0]["book_ask"] == "0.4" and rows[0]["book_quote"] == "CASH"
 
 
+def test_markets_json_says_when_the_limit_cut_the_list(monkeypatch, world_bytes):
+    fake_world(monkeypatch, world_bytes)
+    r = CliRunner().invoke(cli.app, ["markets", "--windows", "--limit", "1", "--json"], env={})
+    assert len(json.loads(r.stdout)) == 1
+    assert r.stderr.strip() == "3 markets — showing 1; narrow with --search or raise --limit"
+    assert CliRunner().invoke(cli.app, ["markets", "--windows", "--json"], env={}).stderr == ""
+
+
 def test_market_shows_status_and_books(monkeypatch, world_bytes):
     from mmkit.commands import market
 

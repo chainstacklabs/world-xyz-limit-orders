@@ -127,8 +127,8 @@ before each transaction.
 
 - **Complete sets.** 1 YES + 1 NO redeem 1 CASH until the market resolves (`mm merge`). YES pays
   1 CASH if the event happens, NO if it doesn't. World's issuer also mints the pair from 1 CASH,
-  but since 26 November 2026 only for its market makers. Some markets keep their CASH under a
-  separate World account; there `mm merge` says it can't and stops.
+  but since 26 November 2026 only for its market makers. Most long-dated markets keep their CASH
+  under a separate World account; there `mm merge` says it can't and stops.
 - **Order types.** `mm` places Manifest limit orders. One whose price crosses the book fills at
   once, and `mm` warns you first. Other types are in [TODO.md](TODO.md).
 - **Rent.** Creating a market locks its rent for good; `mm create` prints how much.
@@ -147,7 +147,7 @@ before each transaction.
 | September 2026 | World's router quotes anyone and routes trades to public Manifest books | `mm probe` shows whether it picks your book |
 | October 2026 | World's router answers only its own web app (Cloudflare Turnstile) | `mm probe` and `mm markets --prices` can't show World's prices |
 | 2026-11-26 | World's program mints YES + NO only for its market makers | `mm split` is gone: buy tokens before you place an ask |
-| December 2026 (first seen) | 38% of markets share one CASH vault through a group | `mm merge` refuses on those markets |
+| December 2026 (first seen) | Many markets share one CASH vault through a group: 78% of the long-dated ones on 2026-12-30, none of the crypto windows | `mm merge` refuses on those markets |
 
 Bids, asks, amends, cancels and exits on Manifest work as before. Details in
 [world-xyz-research](https://github.com/chainstacklabs/world-xyz-research).
