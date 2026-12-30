@@ -39,7 +39,7 @@ def merge(cfg: Config, owner: Pubkey, atoms: int) -> Instruction:
 
 def market_holds_vault(cfg: Config, vault: bytes) -> bool:
     """merge pays CASH out of the vault on the market's authority. Some markets keep the vault under a
-    separate prediCt account instead (37 of 100 sampled, 2026-12-09); there merge fails."""
+    separate prediCt account instead (78% of the long-dated ones, 2026-12-30); there merge fails."""
     return vault[32:64] == bytes(cfg.issuer.ledger)  # token account: mint(32), then owner(32)
 
 

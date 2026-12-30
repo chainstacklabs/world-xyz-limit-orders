@@ -15,3 +15,4 @@ def test_quote_passes_amount(monkeypatch):
     monkeypatch.setattr(jupiter, "get_json", lambda url: seen.append(url) or {"outAmount": "5"})
     assert jupiter.quote(jupiter.SOL, Pubkey.default(), 10_000_000)["outAmount"] == "5"
     assert "amount=10000000" in seen[0] and "slippageBps=50" in seen[0]
+    assert seen[0].startswith("https://api.jup.ag/")  # lite-api is being retired (Jupiter docs, 2026-12-30)

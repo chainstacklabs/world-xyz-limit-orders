@@ -11,6 +11,9 @@ from solders.pubkey import Pubkey
 
 from mmkit.config import rpc_url
 
+TIMEOUT = 30
+SCAN_TIMEOUT = 90  # getProgramAccounts returns every market, and a busy node queues it (2026-12-30)
+
 
 class RpcError(SystemExit):
     """One line on stderr and exit 1, from `mm` or a standalone command."""
@@ -28,18 +31,32 @@ class Account:
 
 
 def call(method: str, params: list):
+    """One JSON-RPC call. A read that times out, or a scan the node was too busy to run, gets one more try."""
+    for attempt in (1, 2):
+        last = attempt == 2 or method == "sendTransaction"  # a send that timed out may still land: never repeat it
+        try:
+            out = _post(method, params)
+        except OSError as e:
+            reason = getattr(e, "reason", e)
+            if not last and isinstance(reason, TimeoutError):
+                continue
+            raise RpcError(f"cannot reach RPC_URL: {reason}") from None
+        except ValueError:
+            raise RpcError(f"{method}: not a JSON-RPC response") from None
+        if "error" not in out:
+            return out["result"]
+        message = str(out["error"].get("message", out["error"]))
+        if last or "scan aborted" not in message:
+            raise RpcError(f"{method}: {message}")
+        time.sleep(1)
+
+
+def _post(method: str, params: list) -> dict:
     body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).encode()
     req = urllib.request.Request(rpc_url(), data=body, headers={"content-type": "application/json"})
-    try:
-        with urllib.request.urlopen(req, timeout=30) as r:
-            out = json.loads(r.read())
-    except OSError as e:
-        raise RpcError(f"cannot reach RPC_URL: {getattr(e, 'reason', e)}") from None
-    except ValueError:
-        raise RpcError(f"{method}: not a JSON-RPC response") from None
-    if "error" in out:
-        raise RpcError(f"{method}: {out['error'].get('message', out['error'])}")
-    return out["result"]
+    timeout = SCAN_TIMEOUT if method == "getProgramAccounts" else TIMEOUT
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read())
 
 
 def account(pubkey: Pubkey) -> Account | None:
